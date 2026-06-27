@@ -70,21 +70,6 @@ class ReasoningContentCache:
                 return []
             return list(entry_list)
 
-    def consume_next(self, session_id: str, model: str) -> Optional[CachedReasoningEntry]:
-        """Pop and return the earliest entry, or None if the list is empty."""
-        key = self._key(session_id, model)
-        with self._lock:
-            entry_list = self._entries.get(key)
-            if not entry_list:
-                return None
-            entry = entry_list.pop(0)
-            if not entry_list:
-                self._entries.pop(key, None)
-                self._position_counter.pop(key, None)
-            else:
-                self._entries.move_to_end(key)
-            return entry
-
     def clear(self) -> None:
         with self._lock:
             self._entries.clear()

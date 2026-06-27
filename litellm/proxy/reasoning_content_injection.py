@@ -43,12 +43,16 @@ def inject_missing_reasoning_content(
     model_name: Optional[str],
     cache: Optional[ReasoningContentCache] = None,
 ) -> Optional[List[Any]]:
-    """Backfill ``reasoning_content`` on assistant messages that lack it,
-    consuming entries from ``cache`` in arrival order.
+    """Backfill ``reasoning_content`` on assistant messages that lack it.
 
-    Returns a new list of messages. The original list is not mutated. If
-    ``session_id`` or ``model_name`` is missing, or the messages argument is
-    None, returns the original reference unchanged (the caller may still
+    Entries are looked up positionally by counting assistant messages in the
+    request history, so every prior turn is patched in a single pass — the
+    Nth assistant message in the conversation corresponds to the Nth
+    reasoning_content previously stored for this ``(session_id, model)``.
+    The original list and its nested messages are not mutated.
+
+    If ``session_id`` or ``model_name`` is missing, or the messages argument
+    is None, returns the original reference unchanged (the caller may still
     compare by identity to short-circuit).
     """
     if not session_id or not model_name or messages is None:
@@ -61,18 +65,33 @@ def inject_missing_reasoning_content(
         return materialised
 
     active_cache = cache or get_default_reasoning_content_cache()
+    cached_entries = active_cache.get(session_id, model_name)
+    if not cached_entries:
+        return materialised
+
+    # Walk through the message list and patch every assistant message that
+    # lacks ``reasoning_content``. Position is tracked by counting assistant
+    # messages (not raw message index) so user/system/tool messages don't
+    # shift the alignment. Lookup is positional and non-destructive: the Nth
+    # assistant message in the request history corresponds to the Nth
+    # reasoning_content we stored from a prior turn. If the client already
+    # supplied ``reasoning_content`` for some turns we still advance the
+    # position counter, keeping alignment with what was actually produced
+    # upstream.
+    assistant_position = 0
     patched = False
     for index, message in enumerate(materialised):
         if not _is_assistant_message(message):
             continue
         if _extract_existing_reasoning_content(message) is not None:
+            assistant_position += 1
             continue
-        # consume_next pops the earliest entry, so the cache entry matches the
-        # position of the assistant message that produced it on the wire.
-        entry = active_cache.consume_next(session_id, model_name)
-        if entry is None:
+        if assistant_position >= len(cached_entries):
+            assistant_position += 1
             continue
+        entry = cached_entries[assistant_position]
         _set_reasoning_content(materialised[index], entry.reasoning_content)
+        assistant_position += 1
         patched = True
 
     return materialised if patched else materialised
