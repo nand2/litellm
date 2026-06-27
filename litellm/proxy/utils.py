@@ -562,6 +562,24 @@ class ProxyLogging:
         self._add_proxy_hooks(llm_router)
         litellm.logging_callback_manager.add_litellm_callback(self.service_logging_obj)  # type: ignore
 
+        # Register the reasoning-content save hook exactly once per proxy
+        # process. ``async_log_success_event`` fires for both streaming and
+        # non-streaming responses (the stream wrapper dispatches it once when
+        # the assembled response is ready), which is what we need to cache
+        # the reasoning produced by an upstream reasoning model.
+        from litellm.proxy.hooks.reasoning_content_save_hook import (
+            ReasoningContentSaveHook,
+        )
+
+        if not any(
+            isinstance(cb, ReasoningContentSaveHook)
+            for cb in litellm.callbacks
+        ):
+            save_hook = ReasoningContentSaveHook()
+            litellm.logging_callback_manager.add_litellm_async_success_callback(
+                save_hook
+            )
+
         # Track string callbacks and their initialized instances so we can
         # replace them in-place, preventing duplicates (string + instance) in
         # litellm.callbacks which caused double-counting of metrics.

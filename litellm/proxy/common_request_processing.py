@@ -1143,6 +1143,37 @@ class ProxyBaseLLMRequestProcessing:
             call_type=route_type,  # type: ignore
         )
 
+        # Backfill ``reasoning_content`` on prior assistant messages when the
+        # operator opted in via ``model_info.inject_reasoning_content``. This
+        # repairs multi-turn conversations where the client drops the field
+        # (e.g., GitHub Copilot). Runs after pre_call_hook so user-injected
+        # session ids and metadata are visible, and before router_settings
+        # application so the patched messages are what the upstream sees.
+        try:
+            from litellm.proxy.reasoning_content_injection import (
+                inject_missing_reasoning_content,
+                model_has_inject_reasoning_content_flag,
+                resolve_session_id,
+            )
+
+            requested_model = self.data.get("model")
+            model_list = proxy_config.config.get("model_list") if proxy_config else None
+            if model_has_inject_reasoning_content_flag(model_list, requested_model):
+                session_id = resolve_session_id(self.data)
+                messages = self.data.get("messages")
+                patched = inject_missing_reasoning_content(
+                    messages=messages,
+                    session_id=session_id,
+                    model_name=requested_model,
+                )
+                if patched is not None:
+                    self.data["messages"] = patched
+        except Exception:
+            verbose_proxy_logger.exception(
+                "inject_reasoning_content pre-call hook failed; passing "
+                "messages through unchanged."
+            )
+
         # Apply hierarchical router_settings (Key > Team)
         # Global router_settings are already on the Router object itself.
         if llm_router is not None and proxy_config is not None:
