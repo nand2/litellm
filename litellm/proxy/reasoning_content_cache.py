@@ -38,9 +38,7 @@ class ReasoningContentCache:
         if max_sessions <= 0:
             raise ValueError("max_sessions must be positive")
         self._max_sessions: int = max_sessions
-        self._entries: "OrderedDict[tuple[str, str], List[CachedReasoningEntry]]" = (
-            OrderedDict()
-        )
+        self._entries: "OrderedDict[tuple[str, str], List[CachedReasoningEntry]]" = OrderedDict()
         self._position_counter: Dict[tuple[str, str], int] = {}
         self._lock = threading.RLock()
 
@@ -48,9 +46,7 @@ class ReasoningContentCache:
     def _key(session_id: str, model: str) -> tuple[str, str]:
         return (session_id, model)
 
-    def append(
-        self, session_id: str, model: str, reasoning_content: str
-    ) -> CachedReasoningEntry:
+    def append(self, session_id: str, model: str, reasoning_content: str) -> CachedReasoningEntry:
         key = self._key(session_id, model)
         with self._lock:
             entry_list = self._entries.get(key)
@@ -58,9 +54,7 @@ class ReasoningContentCache:
                 entry_list = []
                 self._entries[key] = entry_list
             position = self._position_counter.get(key, 0)
-            entry = CachedReasoningEntry(
-                position=position, reasoning_content=reasoning_content
-            )
+            entry = CachedReasoningEntry(position=position, reasoning_content=reasoning_content)
             entry_list.append(entry)
             self._position_counter[key] = position + 1
             self._entries.move_to_end(key)
@@ -76,9 +70,7 @@ class ReasoningContentCache:
                 return []
             return list(entry_list)
 
-    def consume_next(
-        self, session_id: str, model: str
-    ) -> Optional[CachedReasoningEntry]:
+    def consume_next(self, session_id: str, model: str) -> Optional[CachedReasoningEntry]:
         """Pop and return the earliest entry, or None if the list is empty."""
         key = self._key(session_id, model)
         with self._lock:

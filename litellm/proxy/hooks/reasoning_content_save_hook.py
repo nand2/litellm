@@ -74,9 +74,7 @@ class ReasoningContentSaveHook(CustomLogger):
         super().__init__()
         self._cache = cache or get_default_reasoning_content_cache()
 
-    async def async_log_success_event(
-        self, kwargs, response_obj, start_time, end_time
-    ) -> None:
+    async def async_log_success_event(self, kwargs, response_obj, start_time, end_time) -> None:
         try:
             session_id = _resolve_session_id(kwargs)
             if not session_id:

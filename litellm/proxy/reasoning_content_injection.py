@@ -99,9 +99,7 @@ def resolve_session_id(data: dict) -> Optional[str]:
     return None
 
 
-def model_has_inject_reasoning_content_flag(
-    model_list: Optional[List[dict]], model_name: Optional[str]
-) -> bool:
+def model_has_inject_reasoning_content_flag(model_list: Optional[List[dict]], model_name: Optional[str]) -> bool:
     """Look up whether ``model_info.inject_reasoning_content`` is set for the
     first matching model_name in the proxy's ``model_list`` config.
 

@@ -162,12 +162,8 @@ def test_inject_works_with_pydantic_message_objects():
 
 def test_resolve_session_id_priority_order():
     assert resolve_session_id({"litellm_session_id": "top"}) == "top"
-    assert (
-        resolve_session_id({"metadata": {"session_id": "meta"}}) == "meta"
-    )
-    assert (
-        resolve_session_id({"litellm_metadata": {"session_id": "lm"}}) == "lm"
-    )
+    assert resolve_session_id({"metadata": {"session_id": "meta"}}) == "meta"
+    assert resolve_session_id({"litellm_metadata": {"session_id": "lm"}}) == "lm"
     assert resolve_session_id({}) is None
 
 
@@ -212,12 +208,8 @@ async def test_save_hook_caches_reasoning_content():
     }
     response = SimpleNamespace(
         choices=[
-            SimpleNamespace(
-                message=SimpleNamespace(reasoning_content="thought-1", content="answer")
-            ),
-            SimpleNamespace(
-                message=SimpleNamespace(reasoning_content="", content="answer")
-            ),
+            SimpleNamespace(message=SimpleNamespace(reasoning_content="thought-1", content="answer")),
+            SimpleNamespace(message=SimpleNamespace(reasoning_content="", content="answer")),
         ]
     )
 
@@ -231,12 +223,8 @@ async def test_save_hook_caches_reasoning_content():
 async def test_save_hook_does_nothing_without_session_id():
     cache = ReasoningContentCache(max_sessions=8)
     hook = ReasoningContentSaveHook(cache=cache)
-    response = SimpleNamespace(
-        choices=[SimpleNamespace(message=SimpleNamespace(reasoning_content="t"))]
-    )
-    await hook.async_log_success_event(
-        {"model": "openai/Qwen"}, response, None, None
-    )
+    response = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(reasoning_content="t"))])
+    await hook.async_log_success_event({"model": "openai/Qwen"}, response, None, None)
     assert cache.get("unknown-session", "openai/Qwen") == []
 
 
@@ -249,11 +237,7 @@ async def test_save_hook_handles_dict_response_shape():
         "model": "openai/Qwen",
         "litellm_params": {"metadata": {"session_id": "sess-b"}},
     }
-    response = {
-        "choices": [
-            {"message": {"reasoning_content": "dict-thought", "content": "x"}}
-        ]
-    }
+    response = {"choices": [{"message": {"reasoning_content": "dict-thought", "content": "x"}}]}
 
     await hook.async_log_success_event(kwargs, response, None, None)
     entries = cache.get("sess-b", "openai/Qwen")
@@ -262,12 +246,8 @@ async def test_save_hook_handles_dict_response_shape():
 
 def test_resolve_session_id_in_hook_prefers_top_level():
     assert _resolve_session_id({"litellm_session_id": "top"}) == "top"
-    assert _resolve_session_id(
-        {"litellm_params": {"litellm_session_id": "from-lp"}}
-    ) == "from-lp"
-    assert _resolve_session_id(
-        {"litellm_params": {"metadata": {"session_id": "from-meta"}}}
-    ) == "from-meta"
+    assert _resolve_session_id({"litellm_params": {"litellm_session_id": "from-lp"}}) == "from-lp"
+    assert _resolve_session_id({"litellm_params": {"metadata": {"session_id": "from-meta"}}}) == "from-meta"
 
 
 def test_resolve_session_id_in_hook_returns_none_when_absent():
