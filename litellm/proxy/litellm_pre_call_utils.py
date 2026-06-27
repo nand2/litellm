@@ -375,14 +375,18 @@ def _extract_generic_session_id_from_headers(
     return None
 
 
-def get_chain_id_from_headers(headers: Optional[Dict[str, str]]) -> Optional[str]:
+def get_chain_id_from_headers(
+    headers: Optional[Dict[str, str]],
+    custom_header_name: Optional[str] = None,
+) -> Optional[str]:
     """
     Extract chain id for call chaining from request headers.
 
     Priority order:
     1. ``x-litellm-trace-id`` (explicit, highest priority)
     2. ``x-litellm-session-id`` (explicit)
-    3. Any ``x-<vendor>-session-id`` header whose value looks like a session id
+    3. Custom header from config (e.g., ``x-interaction-id``)
+    4. Any ``x-<vendor>-session-id`` header whose value looks like a session id
        (alphanumeric / UUID, at least 8 chars).  E.g. ``x-claude-code-session-id``.
 
     Header keys are matched case-insensitively so this works with raw header
@@ -394,11 +398,20 @@ def get_chain_id_from_headers(headers: Optional[Dict[str, str]]) -> Optional[str
     if not headers:
         return None
     normalized = {k.lower(): v for k, v in headers.items() if isinstance(k, str)}
-    return (
+    result = (
         normalized.get("x-litellm-trace-id")
         or normalized.get("x-litellm-session-id")
-        or _extract_generic_session_id_from_headers(normalized)
     )
+    if result:
+        return result
+    if (
+        custom_header_name
+        and custom_header_name.lower() not in _EXPLICIT_SESSION_HEADERS
+    ):
+        custom_value = normalized.get(custom_header_name.lower())
+        if isinstance(custom_value, str) and _SESSION_ID_VALUE_RE.match(custom_value):
+            return custom_value
+    return _extract_generic_session_id_from_headers(normalized)
 
 
 def is_claude_code_user_agent(user_agent: str) -> bool:
@@ -947,6 +960,7 @@ class LiteLLMProxyRequestSetup:
         headers: dict,
         data: dict,
         _metadata_variable_name: str,
+        general_settings: Optional[Dict[str, Any]] = None,
     ) -> dict:
         """
         Add litellm metadata from request headers
@@ -969,8 +983,15 @@ class LiteLLMProxyRequestSetup:
         #########################################################################################
 
         agent_id_from_header = headers.get("x-litellm-agent-id")
-        # Explicit litellm headers take precedence; fall back to any x-*-session-id header.
-        chain_id = get_chain_id_from_headers(dict(headers))
+        # Extract custom session_id header name from config
+        session_id_header_name = (
+            general_settings.get("session_id_header_name")
+            if general_settings
+            else None
+        )
+        chain_id = get_chain_id_from_headers(
+            dict(headers), custom_header_name=session_id_header_name
+        )
 
         if agent_id_from_header:
             metadata_from_headers["agent_id"] = agent_id_from_header
@@ -1452,6 +1473,7 @@ async def add_litellm_data_to_request(
         headers=_headers,
         data=data,
         _metadata_variable_name=_metadata_variable_name,
+        general_settings=general_settings,
     )
 
     # Add headers to metadata for guardrails to access (fixes #17477)

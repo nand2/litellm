@@ -4665,3 +4665,134 @@ async def test_add_litellm_data_to_request_claude_code_drop_params(
     )
 
     assert updated.get("drop_params") == expected_drop_params
+
+
+def test_get_chain_id_from_headers_custom_header():
+    """get_chain_id_from_headers uses custom_header_name when set."""
+    from litellm.proxy.litellm_pre_call_utils import get_chain_id_from_headers
+
+    # Custom header with valid UUID value
+    assert (
+        get_chain_id_from_headers(
+            {"x-interaction-id": "0eb4b0be-379b-4236-a47e-d061041f6990"},
+            custom_header_name="x-interaction-id",
+        )
+        == "0eb4b0be-379b-4236-a47e-d061041f6990"
+    )
+    # Custom header with short value should be rejected
+    assert (
+        get_chain_id_from_headers(
+            {"x-interaction-id": "short"},
+            custom_header_name="x-interaction-id",
+        )
+        is None
+    )
+    # Custom header with invalid characters should be rejected
+    assert (
+        get_chain_id_from_headers(
+            {"x-interaction-id": "has spaces!!"},
+            custom_header_name="x-interaction-id",
+        )
+        is None
+    )
+
+
+def test_get_chain_id_from_headers_custom_header_precedence():
+    """Explicit x-litellm-* headers beat custom header, which beats generic pattern."""
+    from litellm.proxy.litellm_pre_call_utils import get_chain_id_from_headers
+
+    # x-litellm-trace-id > custom header
+    assert (
+        get_chain_id_from_headers(
+            {
+                "x-litellm-trace-id": "explicit-trace",
+                "x-interaction-id": "custom-value",
+            },
+            custom_header_name="x-interaction-id",
+        )
+        == "explicit-trace"
+    )
+    # x-litellm-session-id > custom header
+    assert (
+        get_chain_id_from_headers(
+            {
+                "x-litellm-session-id": "explicit-session",
+                "x-interaction-id": "custom-value",
+            },
+            custom_header_name="x-interaction-id",
+        )
+        == "explicit-session"
+    )
+    # Custom header > generic x-*-session-id pattern
+    assert (
+        get_chain_id_from_headers(
+            {
+                "x-interaction-id": "custom-value",
+                "x-claude-code-session-id": "generic-pattern-value",
+            },
+            custom_header_name="x-interaction-id",
+        )
+        == "custom-value"
+    )
+
+
+def test_get_chain_id_from_headers_custom_header_case_insensitive():
+    """Custom header matching is case-insensitive."""
+    from litellm.proxy.litellm_pre_call_utils import get_chain_id_from_headers
+
+    assert (
+        get_chain_id_from_headers(
+            {"X-Interaction-Id": "0eb4b0be-379b-4236-a47e-d061041f6990"},
+            custom_header_name="x-interaction-id",
+        )
+        == "0eb4b0be-379b-4236-a47e-d061041f6990"
+    )
+
+
+def test_add_litellm_metadata_from_request_headers_custom_session_id_header():
+    """session_id_header_name in general_settings maps custom header to session_id."""
+    headers = {"x-interaction-id": "0eb4b0be-379b-4236-a47e-d061041f6990"}
+    data = {"metadata": {}}
+    general_settings = {"session_id_header_name": "x-interaction-id"}
+    LiteLLMProxyRequestSetup.add_litellm_metadata_from_request_headers(
+        headers=headers,
+        data=data,
+        _metadata_variable_name="metadata",
+        general_settings=general_settings,
+    )
+    assert data["metadata"]["session_id"] == "0eb4b0be-379b-4236-a47e-d061041f6990"
+    assert data["metadata"]["trace_id"] == "0eb4b0be-379b-4236-a47e-d061041f6990"
+    assert data["litellm_session_id"] == "0eb4b0be-379b-4236-a47e-d061041f6990"
+    assert data["litellm_trace_id"] == "0eb4b0be-379b-4236-a47e-d061041f6990"
+
+
+def test_add_litellm_metadata_from_request_headers_custom_header_without_config():
+    """Without session_id_header_name config, custom header is not picked up."""
+    headers = {"x-interaction-id": "0eb4b0be-379b-4236-a47e-d061041f6990"}
+    data = {"metadata": {}}
+    LiteLLMProxyRequestSetup.add_litellm_metadata_from_request_headers(
+        headers=headers,
+        data=data,
+        _metadata_variable_name="metadata",
+    )
+    # x-interaction-id doesn't match x-*-session-id pattern, so no chain_id
+    assert "litellm_session_id" not in data
+    assert "litellm_trace_id" not in data
+
+
+def test_add_litellm_metadata_from_request_headers_explicit_beats_custom_config():
+    """Explicit x-litellm-trace-id still wins over custom session_id_header_name."""
+    headers = {
+        "x-litellm-trace-id": "explicit-trace",
+        "x-interaction-id": "custom-value",
+    }
+    data = {"metadata": {}}
+    general_settings = {"session_id_header_name": "x-interaction-id"}
+    LiteLLMProxyRequestSetup.add_litellm_metadata_from_request_headers(
+        headers=headers,
+        data=data,
+        _metadata_variable_name="metadata",
+        general_settings=general_settings,
+    )
+    assert data["litellm_session_id"] == "explicit-trace"
+    assert data["litellm_trace_id"] == "explicit-trace"
