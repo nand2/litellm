@@ -4502,6 +4502,8 @@ class ProxyConfig:
             load_from_azure_key_vault(use_azure_key_vault=use_azure_key_vault)
             ### ALERTING ###
             self._load_alerting_settings(general_settings=general_settings)
+            ### CHAT SESSION ID CHAINER ###
+            self._load_chat_session_id_chainer(general_settings=general_settings)
             ### CONNECT TO DATABASE ###
             database_url = general_settings.get("database_url", None)
             if database_url and database_url.startswith("os.environ/"):
@@ -5011,6 +5013,29 @@ class ProxyConfig:
                     if _logger is not None:
                         litellm.logging_callback_manager.add_litellm_callback(_logger)
         pass
+
+    def _load_chat_session_id_chainer(self, general_settings: dict):
+        """Register the chat session id chainer when enabled."""
+        if not general_settings.get("chat_session_id_from_interaction"):
+            return
+        session_id_header_name = general_settings.get("session_id_header_name")
+        if not session_id_header_name:
+            verbose_proxy_logger.warning(
+                "chat_session_id_from_interaction is enabled but session_id_header_name is not set; "
+                "the chainer needs a header to chain on. Skipping registration."
+            )
+            return
+        from litellm.proxy.hooks.chat_session_id_chainer import ChatSessionIdChainer
+
+        anchor_tag = general_settings.get(
+            "chat_session_id_anchor_tag", "userRequest"
+        )
+        litellm.logging_callback_manager.add_litellm_callback(
+            ChatSessionIdChainer(anchor_tag=anchor_tag)
+        )
+        verbose_proxy_logger.info(
+            f"Initialized Chat Session Id Chainer (header={session_id_header_name}, anchor_tag={anchor_tag})"
+        )
 
     def initialize_secret_manager(
         self,

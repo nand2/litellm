@@ -2319,6 +2319,14 @@ class ConfigGeneralSettings(LiteLLMPydanticObjectBase):
         None,
         description="Custom HTTP header name to use as session_id for request log grouping (e.g., 'x-interaction-id'). Falls back to built-in x-litellm-session-id / x-*-session-id pattern matching when unset.",
     )
+    chat_session_id_from_interaction: Optional[bool] = Field(
+        None,
+        description="When True (requires session_id_header_name to be set), chains the per-interaction header value into one stable chat-level session_id across the whole conversation by matching the first user query of each request. Two interactions whose first user query matches are treated as the same chat; when the agent compacts the conversation and the root user query changes, a new chat session_id is minted on purpose. In-memory, per-process; state is lost on restart.",
+    )
+    chat_session_id_anchor_tag: Optional[str] = Field(
+        "userRequest",
+        description="XML tag name whose inner text is used as the chat anchor when chat_session_id_from_interaction is True. Agents that wrap the real user query in a tag (e.g. Copilot's <userRequest>) should set this so the anchor is the actual query, not the boilerplate context the agent prepends. When a message has no such tag, falls back to the full first user message text.",
+    )
     supported_db_objects: Optional[List[SupportedDBObjectType]] = Field(
         None,
         description="Fine-grained control over which object types to load from the database when store_model_in_db is True. Available types: 'models', 'mcp', 'guardrails', 'vector_stores', 'pass_through_endpoints', 'prompts', 'model_cost_map', 'tools', 'config_overrides'. If not set, all objects are loaded (default behavior).",
